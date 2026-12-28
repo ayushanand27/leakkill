@@ -3,7 +3,7 @@
   leakkill [scan] [PATH ...]         find secrets (offline; exit 1 if any)
   leakkill verify [PATH ...]         ...and check which are live and whose they are (exit 1 if any live)
   leakkill revoke [PATH ...]         plan revocation of live secrets; add --yes to do it
-  leakkill scrub                     remove secrets from AI agents' chat histories on this machine; --yes to do it
+  leakkill scrub                     remove secrets from Claude Code and Gemini CLI chats on this machine; --yes to do it
   leakkill report [PATH ...]         write an incident report with step-by-step cleanup
   leakkill init                      set this project up in one step: git hook, AI agent guards, CI workflow
   leakkill scan <github-url>         scan a repository before you trust it (clones to a temp folder, then deletes it)
@@ -148,15 +148,15 @@ def next_step(items, args, verified):
         return f"Your repository? Clone it and run `leakkill verify{flags}` in the copy to see which still work."
     if not verified:
         return f"Next: `leakkill verify{flags}` checks which still work and whose they are. " + (
-            "`leakkill scrub` removes them from the chat histories." if args.agents else
+            "`leakkill scrub` removes them from old chats." if args.agents else
             "False alarm? Add `leakkill:ignore` to that line.")
     live = sum(1 for i in items if i.result and i.result.status == providers.LIVE)
     if live:
         return (f"Next: `leakkill revoke{flags}` shows how to kill the {live} live key(s) (add --yes to do it); "
-                + ("then `leakkill scrub` removes them from the chat histories." if args.agents else
+                + ("then `leakkill scrub` removes them from old chats." if args.agents else
                    f"`leakkill report{flags}` writes the cleanup steps."))
     if args.agents:
-        return "None are confirmed live. `leakkill scrub` removes them from the chat histories."
+        return "None are confirmed live. `leakkill scrub` removes them from old chats."
     return f"None are live, but still remove them from the code: `leakkill report{flags}` lists the steps."
 
 
@@ -315,7 +315,7 @@ def parser():
     r = sub.add_parser("revoke", parents=[common], help="revoke live secrets (dry run unless --yes)")
     r.add_argument("--only", help="comma-separated ids from `leakkill verify`, e.g. 1,3")
     r.add_argument("--yes", action="store_true", help="actually revoke")
-    sc = sub.add_parser("scrub", help="remove secrets from AI agents' chat histories (dry run unless --yes)")
+    sc = sub.add_parser("scrub", help="remove secrets from Claude Code and Gemini CLI chats (dry run unless --yes)")
     sc.add_argument("--only", help="comma-separated ids from `leakkill scan --agents`, e.g. 1,3")
     sc.add_argument("--yes", action="store_true", help="actually rewrite the files")
     sc.add_argument("--backup", metavar="FOLDER", help="first copy each file there (the copies still hold the keys)")

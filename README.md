@@ -2,7 +2,7 @@
 
 [![PyPI](https://img.shields.io/pypi/v/leakkill)](https://pypi.org/project/leakkill/) [![CI](https://github.com/ayushanand27/leakkill/actions/workflows/ci.yml/badge.svg)](https://github.com/ayushanand27/leakkill/actions/workflows/ci.yml) [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/ayushanand27/leakkill/badge)](https://scorecard.dev/viewer/?uri=github.com/ayushanand27/leakkill) [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/15151/badge)](https://www.bestpractices.dev/projects/15151)
 
-**Claude Code, Cursor, Copilot and Codex keep your chats in plain text on your disk, API keys included. leakkill finds those keys, checks which still work, revokes them, and cleans them out of the old chats.**
+**Claude Code, Cursor, Copilot and Codex keep your chats in plain text on your disk, API keys included. leakkill finds those keys, checks which still work, revokes them, and helps you clean the old chats.**
 
 ```sh
 uvx leakkill scan --agents
@@ -10,7 +10,7 @@ uvx leakkill scan --agents
 
 Nothing to install, nothing uploaded. Free, Python 3.9+, zero dependencies.
 
-![leakkill finds four keys in old Claude Code and Codex chats, removes them, and scans again: clean](https://raw.githubusercontent.com/ayushanand27/leakkill/main/docs/demo.gif)
+![leakkill finds four keys in old Claude Code and Gemini CLI chats, removes them, and scans again: clean](https://raw.githubusercontent.com/ayushanand27/leakkill/main/docs/demo.gif)
 
 *A real run with made-up keys in a throwaway home folder.*
 
@@ -21,7 +21,7 @@ A key you paste into a chat, or a `.env` the agent reads, stays in the agent's s
 | **1. Find** | `leakkill scan --agents` | Reads the chats and configs of Claude Code, Codex, Cursor, Copilot, Gemini CLI, Windsurf, Cline, Roo Code, Continue and Zed. Never touches the network. |
 | **2. Check** | `leakkill verify --agents` | Asks the service that issued each key: does it still work, and whose is it? 33 services. |
 | **3. Kill** | `leakkill revoke --agents` | Lists what it can revoke; `--yes` does it. For services with no way to revoke by command, you get the exact page. |
-| **4. Clean** | `leakkill scrub` | Lists the chat files that hold keys; `--yes` replaces each key with a `[REDACTED]` marker. |
+| **4. Clean** | `leakkill scrub` | Lists the Claude Code and Gemini CLI chats that hold keys; `--yes` replaces each key with a `[REDACTED]` marker. For other agents it tells you which chat to delete. |
 
 It does the same for the [code in a folder](#commands) (`leakkill scan`), your whole git history (`--history`), and
 can [stop agents reading or writing secrets](#ai-coding-agent-guard) in the first place.
@@ -36,7 +36,7 @@ can [stop agents reading or writing secrets](#ai-coding-agent-guard) in the firs
 
 | | Finds keys in agent chats | Checks if they work | Revokes them | Cleans the chats |
 |---|---|---|---|---|
-| **leakkill** | ✅ | ✅ | ✅ 6 services | ✅ text histories; not Cursor/VS Code databases |
+| **leakkill** | ✅ | ✅ | ✅ 6 services | ✅ Claude Code and Gemini CLI |
 | [keysweep](https://github.com/nordost8/ai-agent-secret-leak-scanner) | ✅ | ✅ | ❌ | ✅ databases too |
 | [AgentLeaks](https://github.com/Arthur031221/AgentLeaks) | ✅ | ✅ | ❌ | ✅ |
 | [agentleaks](https://github.com/Thomas-l-1/agentleaks), [unleak](https://github.com/julescules/unleak), [amagi-chatleak](https://github.com/amagilabs/amagi-chatleak) | ✅ | ❌ | ❌ | ✅ |
@@ -69,7 +69,7 @@ docker run --rm -v "$PWD:/scan" ghcr.io/ayushanand27/leakkill --history  # every
 | `leakkill scan <github-url>` | Check a repository **before you trust it**: clones read-only to a temp folder, scans, deletes it (`--history` for every commit). Only scans; `verify`/`revoke` are refused, because they would test keys that belong to someone else. | Only the clone |
 | `leakkill verify` | Also check each secret against the provider that issued it: live or dead, which account, which scopes | Read-only "who am I" calls |
 | `leakkill revoke` | Show what can be revoked. With `--yes`, revoke the live ones (`--only 1,3` to pick) | Only with `--yes` |
-| `leakkill scrub` | Remove secrets from AI agents' chat histories on this machine. Shows the files first; `--yes` rewrites them (`--only 1,3` to pick) | Never |
+| `leakkill scrub` | Remove secrets from Claude Code and Gemini CLI chats on this machine. Shows the files first; `--yes` rewrites them (`--only 1,3` to pick) | Never |
 | `leakkill report` | Write `leakkill-report.md`: every leak, its status and owner, and the cleanup steps in order | Same as `verify` (`--no-verify` to skip) |
 | `leakkill install-hook` | Git pre-commit hook that blocks commits containing secrets | Never |
 | `leakkill install-agent-hooks` | Stop AI coding agents (Claude Code, Cursor, GitHub Copilot, OpenAI Codex) reading `.env` and keys, sending secrets in prompts, or writing secrets into code | Never |
@@ -177,7 +177,7 @@ leakkill somewhat; false alarms on four clean repositories (requests, flask, dja
 
 ### How it's tested
 
-- 226 tests on Linux, macOS and Windows with Python 3.9 and 3.13; CI fails below 88% branch coverage (currently 94%).
+- 229 tests on Linux, macOS and Windows with Python 3.9 and 3.13; CI fails below 88% branch coverage (currently 94%).
 - Property-based fuzz tests: the scanner never crashes on random input, never prints a raw secret, finds a
   planted token in any surrounding text, and gives the same answer scanning a whole file or line by line.
   (Fuzzing found two real bugs before release: a guard crash and a slow-input case, both fixed.)
@@ -259,19 +259,30 @@ Transcripts are decoded, so a key behind JSON escapes is still found and reporte
 login files (`~/.codex/auth.json`, `~/.claude/.credentials.json`, Gemini's OAuth file) are skipped, since that is
 where their tokens belong. Cursor and VS Code keep chats in SQLite databases (`state.vscdb`); they are opened read-only, so a running editor is never disturbed.
 
-`leakkill scrub --yes` replaces each key in the text histories with `[REDACTED by leakkill: <type>]`:
+Newer Codex versions also copy chats into SQLite databases (`~/.codex/*.sqlite`); leakkill reads those too.
+
+### Cleaning the chats
+
+`leakkill scrub --yes` replaces each key in Claude Code and Gemini CLI chats with `[REDACTED by leakkill: <type>]`:
 
 - Revoke first. Once a key is scrubbed, leakkill can't find it to revoke it.
 - It can't be undone, so look at the list it prints without `--yes` first. `--backup FOLDER` copies the old files
   there before anything changes. Those copies still hold the keys: delete them when the chats look right.
 - Only the key goes. The new file is written next to the old one, scanned again, and compared with it message by
   message: same messages, same ids, same text around the key. If anything else differs, the old file stays.
-- A chat that an agent has open, or that changed in the last 2 minutes, is skipped, so a running session loses nothing.
-- Left alone and listed for you: config files (they may need the key to work), Cursor and VS Code chat databases
-  (delete that chat in the editor), and Claude Code's copies of your own files (`file-history`).
+- A chat that an agent holds open, or that changed in the last 2 minutes, is skipped.
 - A false alarm is removed like a real key. Use `--only 1,3` to pick what goes.
-- Tested on made-up histories, not yet with every agent. If the agent's hidden, signed reasoning quoted a key,
-  that one session may refuse to resume afterwards.
+
+Tested with the real CLIs on Linux (December 2026), with made-up keys and a local stand-in for the model: Claude Code
+2.1.358 and Gemini CLI 0.74.1 chats were cleaned, then resumed with every message in place. Not tested: whether the
+real Anthropic API accepts an old session in which the model's hidden, signed reasoning quoted a key.
+
+These are listed for you, not changed:
+
+- **Codex**: it keeps a second copy of each chat in a database and an index into the chat file. Delete the chat with
+  `codex delete`, which removes both (checked with Codex 0.180).
+- **Copilot, Cline, Roo Code, Continue, Zed, Cursor, Windsurf, VS Code**: not tested yet. Delete that chat in the app.
+- **Config files**: they may need the key to work. **`file-history`**: Claude Code's copies of your own files.
 
 ## Use in CI (GitHub Action)
 

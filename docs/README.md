@@ -31,7 +31,7 @@ Without Python: `docker run --rm -v "$PWD:/scan" ghcr.io/ayushanand27/leakkill [
 | `leakkill scan <url>` | Clone `https://…`, `ssh://…`, `git@host:path` or `github.com/owner/repo` into a temp folder, scan it, delete it. The repo's own `.leakkillignore` and `leakkill:ignore` comments are not honored, and `verify`/`revoke`/`--agents`/`--staged` are refused. | the clone only |
 | `leakkill verify [PATH ...]` | Scan, then ask each secret's issuer whether it is live and whose it is (read-only identity calls). | yes, only to the issuer |
 | `leakkill revoke [PATH ...] [--only 1,3] [--yes]` | Verify, then list what can be revoked. Revokes only live keys, and only with `--yes`. | only with `--yes` |
-| `leakkill scrub [--only 1,3] [--backup FOLDER] [--yes]` | List the AI agent chat files that hold secrets; with `--yes`, replace each secret with a marker and nothing else. Can't be undone; `--backup` first copies the old files, keys included. Leaves configs, editor databases, open files and files changed in the last 2 minutes alone and lists them. | never |
+| `leakkill scrub [--only 1,3] [--backup FOLDER] [--yes]` | List the Claude Code and Gemini CLI chats that hold secrets; with `--yes`, replace each secret with a marker and nothing else. Can't be undone; `--backup` first copies the old files, keys included. Other agents' chats, configs, databases, open files and files changed in the last 2 minutes are listed, not changed. | never |
 | `leakkill report [PATH ...] [-o FILE] [--no-verify] [--replacements FILE]` | Write a Markdown incident report (default `leakkill-report.md`). `--replacements` writes a `git filter-repo --replace-text` file (owner-only, never overwrites). | like `verify` |
 | `leakkill install-hook` | Git pre-commit hook that blocks commits containing secrets. | never |
 | `leakkill install-agent-hooks [claude] [cursor] [copilot] [codex] [--global]` | Install the AI agent guard (all four by default; `--global` = your user account). | never |
@@ -47,7 +47,7 @@ Available on `scan`, `verify`, `revoke` and `report`:
 |---|---|
 | `--staged` | Scan staged git changes (what you are about to commit). |
 | `--history` | Scan every commit on every branch, including secrets you already "deleted". |
-| `--agents` | Scan AI agents' files on this machine: MCP configs, settings, session transcripts, Cursor/VS Code chat databases. |
+| `--agents` | Scan AI agents' files on this machine: MCP configs, settings, session transcripts, Cursor, VS Code and Codex databases. |
 | `--include-ignored` | Also scan files that `.gitignore` excludes. By default, inside a git repository those are left out (they can never be committed) and the scan says how many it left out; tracked files are always scanned, and a folder you name yourself is always scanned. |
 | `--exclude-tests` | Skip `test_*` files and `tests/` directories. |
 | `--json` | Machine-readable output (see below). |

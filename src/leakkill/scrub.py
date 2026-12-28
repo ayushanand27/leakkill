@@ -1,23 +1,21 @@
 """Remove secrets from the chat histories that AI coding agents keep on this machine.
 
-Only histories are edited. A config file may need its key to work, and an editor's chat database can't be changed
-safely while the editor runs, so both are left alone and listed for the user to handle.
+Only the chats of Claude Code and Gemini CLI are edited: with those two, real chats were cleaned and then resumed with
+every message in place. Codex indexes its chat files by byte position in a database, so an edit from outside breaks
+the index. Everything else (other agents, configs, editor databases) is listed for the user to handle.
 """
 import glob, json, os, re, shutil, subprocess, sys, tempfile, time
 
 from . import agents
 
-# Folders that hold only past conversations (any .jsonl file counts too). Everything else is left alone.
-HISTORY_DIRS = (
-    ".claude/projects", ".claude/todos", ".codex/sessions", ".codex/archived_sessions",
-    ".gemini/tmp", ".copilot/session-state", ".copilot/history-session-state", ".continue/sessions",
-    "saoudrizwan.claude-dev/tasks", "rooveterinaryinc.roo-cline/tasks", "zed/conversations",
-)
+CLAUDE_HISTORY = ("projects", "history.jsonl")  # in ~/.claude, or wherever CLAUDE_CONFIG_DIR points
 ACTIVE_SECONDS = 120  # a file changed this recently may belong to a session that is still writing to it
 MIN_LENGTH = 8        # replacing every copy of a shorter string would damage ordinary text
 CONFIG = "a config or settings file: put an environment variable there instead of the key"
 SAVED_COPY = "a copy of your own file, kept so the agent can undo its edits: delete it if you don't need that undo"
 DATABASE = "an editor's chat database: delete that chat in the editor"
+CODEX = "Codex also keeps its chats in a database: delete this one with `codex delete`"
+UNTESTED = "leakkill can't clean this agent's chats yet: delete that chat in the agent"
 ACTIVE = "changed in the last 2 minutes: close that agent, then run this again"
 OPEN = "open in another program right now: close that agent, then run this again"
 UNSAFE = "could not be cleaned safely, so it was not changed: delete that session"
@@ -31,9 +29,28 @@ KEY_LINE = re.compile(r"[A-Za-z0-9+/=]*|(?:Proc-Type|DEK-Info): ?[\w,.-]+")
 MAX_KEY = 20_000
 
 
-def is_history(path):
-    p = path.replace("\\", "/").lower()
-    return p.endswith(".jsonl") or any(f"/{d}/" in p for d in HISTORY_DIRS)
+def is_history(path, home=None, env=None):
+    """Is this a chat file that leakkill knows how to clean?"""
+    home = home or os.path.expanduser("~")
+    env = os.environ if env is None else env
+    claude = [os.path.join(home, ".claude")] + [env[k] for k in ("CLAUDE_CONFIG_DIR",) if env.get(k)]
+    roots = [os.path.join(c, name) for c in claude for name in CLAUDE_HISTORY] + [os.path.join(home, ".gemini", "tmp")]
+    path = os.path.normcase(os.path.realpath(path))
+    links = (os.path.normcase(os.path.realpath(r)) for r in roots)  # a dotfiles setup may link the whole folder
+    return any(path == r or path.startswith(r + os.sep) for r in links)
+
+
+def why_left(shown):
+    """Why a finding is not cleaned, in words that say what to do about it."""
+    p = shown.replace("\\", "/")
+    if ".vscdb#" in p:
+        return DATABASE
+    if ".sqlite#" in p or re.search(r"/(?:archived_)?sessions/.*rollout-", p):
+        return CODEX
+    if "/file-history/" in p:
+        return SAVED_COPY
+    other_chat = p.endswith(".jsonl") or re.search(r"(?i)/(?:session-state|sessions|tasks|conversations)/", p)
+    return UNTESTED if other_chat else CONFIG
 
 
 def real_paths(home=None):
@@ -209,10 +226,10 @@ def plan(items, home=None):
     for it in items:
         for shown in dict.fromkeys(f.path for f in it.findings):
             path = real.get(shown)
-            if path and is_history(path):
+            if path and is_history(path, home):
                 clean.setdefault(path, []).append(it)
-            else:
-                reason = (DATABASE if ".vscdb#" in shown else
-                          SAVED_COPY if "/file-history/" in shown.replace("\\", "/") else CONFIG)
-                leave.setdefault(shown.split("#")[0], (reason, []))[1].append(it)
+                continue
+            named = leave.setdefault(shown.split("#")[0], (why_left(shown), []))[1]
+            if it not in named:  # one database can hold it in several tables
+                named.append(it)
     return clean, leave

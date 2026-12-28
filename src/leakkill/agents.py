@@ -94,7 +94,7 @@ def _files(path):
     for root, dirs, files in os.walk(path):
         dirs[:] = sorted(d for d in dirs if d not in SKIP_NAMES)
         for f in sorted(files):
-            if f not in SKIP_NAMES and os.path.splitext(f)[1].lower() in TEXT_EXT:
+            if f not in SKIP_NAMES and (os.path.splitext(f)[1].lower() in TEXT_EXT or ".json.backup" in f):
                 yield os.path.join(root, f)
 
 
@@ -183,35 +183,69 @@ def editor_dbs(home=None, env=None):
     return found
 
 
+def codex_dbs(home=None, env=None):
+    """[("Codex", path)]: newer Codex versions also keep chats, titles and logs in SQLite databases of their own."""
+    home = home or os.path.expanduser("~")
+    env = os.environ if env is None else env
+    roots = {os.path.realpath(r) for r in (os.path.join(home, ".codex"), env.get("CODEX_HOME")) if r}
+    return [("Codex", db) for root in sorted(roots) for db in sorted(glob.glob(os.path.join(glob.escape(root), "*.sqlite")))]
+
+
+def _db_text(value):
+    if isinstance(value, bytes):
+        value = value.decode("utf-8", "replace")
+    if not isinstance(value, str) or len(value) > 20_000_000:
+        return ""
+    try:
+        return "\n".join(_strings(json.loads(value)))
+    except ValueError:
+        return value
+
+
 def _db_rows(con, table):
-    for rowid, value in con.execute(f"SELECT rowid, value FROM {table}"):  # table names are our constants
-        if isinstance(value, bytes):
-            value = value.decode("utf-8", "replace")
-        if not isinstance(value, str) or len(value) > 20_000_000:
-            continue
-        try:
-            value = "\n".join(_strings(json.loads(value)))
-        except ValueError:
-            pass
-        yield rowid, value
+    """Yield (row number, text) for a key/value table, or for every column of any other table."""
+    if table in DB_TABLES:
+        for rowid, value in con.execute(f"SELECT rowid, value FROM {table}"):  # table names are our constants
+            yield rowid, _db_text(value)
+        return
+    rows = con.execute('SELECT * FROM "' + table.replace('"', '""') + '"')
+    names = [c[0] for c in rows.description]
+    for n, row in enumerate(rows, 1):
+        # keep the column name next to a one-line value, as _strings() does: it can be what marks a secret
+        yield n, "\n".join(f"{k}: {v}" if "\n" not in v else v for k, v in zip(names, map(_db_text, row)) if v)
 
 
-def scan_db(path, home=None):
-    """Read an editor's state.vscdb read-only and scan its chat/key-value rows; findings point at table:rowid."""
+def _open_db(path):
+    """Open read-only. Recent rows can still be in the `-wal` file next to the database; SQLite reads it without
+    blocking the program that writes it. With no such file, immutable=1 skips locking altogether."""
+    uri = pathlib.Path(path).resolve().as_uri() + "?mode=ro"
+    try:
+        wal = os.path.getsize(path + "-wal") > 0
+    except OSError:
+        wal = False
+    return sqlite3.connect(uri if wal else uri + "&immutable=1", uri=True)
+
+
+def scan_db(path, home=None, every_table=False):
+    """Scan the rows of an agent's database; findings point at table:row."""
     home = home or os.path.expanduser("~")
     display = _display(path, home)
     found = []
-    try:  # read-only; immutable=1 skips locking so a running editor isn't disturbed
-        con = sqlite3.connect(pathlib.Path(path).resolve().as_uri() + "?mode=ro&immutable=1", uri=True)
-        try:
-            tables = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-            for table in DB_TABLES:
-                if table in tables:
-                    found += _scan_stream(_db_rows(con, table), f"{display}#{table}")
-        finally:
-            con.close()
+    try:
+        con = _open_db(path)
     except sqlite3.Error:
         return []
+    try:
+        tables = [r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")]
+        for table in sorted(tables) if every_table else [t for t in DB_TABLES if t in tables]:
+            try:
+                found += _scan_stream(_db_rows(con, table), f"{display}#{table}")
+            except sqlite3.Error:
+                pass  # e.g. a virtual table that needs an extension: go on with the others
+    except sqlite3.Error:
+        pass
+    finally:
+        con.close()
     return found
 
 
@@ -222,13 +256,14 @@ def scan_agents(home=None, cwd=None, env=None, quiet=False):
     """Scan every agent location found; return Findings with ~-relative paths."""
     home = home or os.path.expanduser("~")
     where = places(home, cwd, env)
-    dbs = editor_dbs(home, env)
+    dbs, codex = editor_dbs(home, env), codex_dbs(home, env)
     FOUND[:] = list(dict.fromkeys(a for a, _ in where + dbs))
     if not quiet:
         names = ", ".join(FOUND) or "none found"
         print(f"Scanning AI agent files: {names}", file=sys.stderr)
     files = list(dict.fromkeys(f for _, p in where for f in _files(p)))
-    return _parallel(functools.partial(scan_file, home=home), files) + [f for _, db in dbs for f in scan_db(db, home)]
+    return _parallel(functools.partial(scan_file, home=home), files) + [f for _, db in dbs for f in scan_db(db, home)] + [
+        f for _, db in codex for f in scan_db(db, home, every_table=True)]
 
 
 ADVICE = ("The model provider has already seen these keys, so rotate them, even after a scrub. "

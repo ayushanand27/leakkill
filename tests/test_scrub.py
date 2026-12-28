@@ -65,7 +65,7 @@ def test_yes_removes_every_copy_and_keeps_the_rest(home, capsys):
     lambda s: json.dumps(s)[1:-1].replace("&", "\\u0026"),
 ])
 def test_every_way_json_can_write_the_secret(home, escape):
-    p = put(home / ".codex" / "sessions" / "r.jsonl", '{"text": "db ' + escape(URL) + ' ok"}\n')
+    p = put(home / ".gemini" / "tmp" / "p" / "chats" / "r.jsonl", '{"text": "db ' + escape(URL) + ' ok"}\n')
     assert main(["scrub", "--yes"]) == 0
     assert json.loads(p.read_text())["text"] == "db [REDACTED by leakkill: Credentials in URL] ok"
 
@@ -247,3 +247,48 @@ def test_backup_keeps_the_old_files_private(home, tmp_path):
     transcript(home, f"new token {GH}")
     assert main(["scrub", "--yes", "--backup", str(folder)]) == 1  # never overwrites an earlier copy...
     assert copies[0].read_bytes() == before and GH in p.read_text()  # ...and changes nothing without one
+
+
+# ---------------------------------------------------------------- agents that leakkill doesn't clean
+def codex_home(home):
+    import sqlite3
+    chat = put(home / ".codex" / "sessions" / "2026" / "12" / "28" / "rollout-1.jsonl", json.dumps({"text": GH}) + "\n")
+    db = home / ".codex" / "thread_history_1.sqlite"
+    con = sqlite3.connect(db)
+    con.execute("PRAGMA journal_mode=WAL")
+    con.execute("CREATE TABLE thread_items (id TEXT PRIMARY KEY, item_json TEXT) WITHOUT ROWID")
+    con.execute("CREATE TABLE threads (id INTEGER, title TEXT, raw BLOB, n INTEGER)")
+    con.execute("INSERT INTO thread_items VALUES ('a', ?)", (json.dumps({"content": f'"{GH}"'}),))
+    con.execute("INSERT INTO threads VALUES (1, 'plain title', ?, 5)", (f"GH={GH}".encode(),))
+    con.commit()
+    return chat, con
+
+
+def test_codex_databases_are_scanned_and_codex_chats_left_to_codex(home, capsys):
+    """Codex 0.180 copies chats to a database and indexes the file by byte position (checked with the real CLI)."""
+    chat, con = codex_home(home)  # still open: the rows are only in the -wal file, as with a running Codex
+    before = chat.read_bytes()
+    found = {f.path.rsplit("#")[-1] for f in agents.scan_agents(quiet=True) if "sqlite" in f.path}
+    assert found == {"thread_items", "threads"}
+    assert main(["scrub", "--yes"]) == 1
+    out = capsys.readouterr().out
+    assert chat.read_bytes() == before and "CLEANED" not in out and out.count(scrub.CODEX) == 2
+    con.close()
+    chat.unlink()
+    assert main(["scan", "--agents"]) == 1  # no "Clean" while the database still holds the key
+
+
+def test_chats_of_agents_not_tested_yet_are_left_alone(home, capsys):
+    p = put(home / ".copilot" / "session-state" / "x" / "events.jsonl", json.dumps({"text": GH}) + "\n")
+    before = p.read_bytes()
+    assert main(["scrub", "--yes"]) == 1
+    assert p.read_bytes() == before and scrub.UNTESTED in capsys.readouterr().out
+
+
+def test_claude_config_dir_and_its_config_backups(home, tmp_path, monkeypatch, capsys):
+    other = tmp_path / "claude-home"
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", str(other))
+    p = put(other / "projects" / "p" / "s.jsonl", json.dumps({"m": GH}) + "\n")
+    old = put(home / ".claude" / "backups" / ".claude.json.backup.1798466733979", json.dumps({"env": {"T": GH}}))
+    assert main(["scrub", "--yes"]) == 1
+    assert GH not in p.read_text() and GH in old.read_text() and scrub.CONFIG in capsys.readouterr().out

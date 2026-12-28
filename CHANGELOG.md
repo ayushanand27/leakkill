@@ -2,8 +2,9 @@
 
 ## 0.9.0 (2026-12-28)
 
-- New: `leakkill scrub` removes secrets from the chat histories AI coding agents keep on this machine. It shows the files first and rewrites them only with `--yes`. Every rewritten file is scanned again and compared with the old one message by message before it replaces it. Config files, editor databases and chats an agent has open are left alone and listed. `--backup FOLDER` keeps the old files.
+- New: `leakkill scrub` removes secrets from Claude Code and Gemini CLI chats on this machine. It shows the files first and rewrites them only with `--yes`. Every rewritten file is scanned again and compared with the old one message by message before it replaces it. Other agents' chats, config files, databases and chats an agent has open are left alone and listed. `--backup FOLDER` keeps the old files.
 - An empty result now says what was checked: "Clean: no secrets in 63 files", or "Nothing to check" when the folder has no files or no AI agent has stored any.
+- `scan --agents` now also reads the SQLite databases in which newer Codex versions keep a copy of each chat. Before, deleting the chat file looked clean while the key was still there. Databases with recent changes in a `-wal` file next to them are now read completely (this also applies to Cursor and VS Code), and so are Claude Code's own backups of `~/.claude.json`.
 - `scan --agents` now also reads the settings of every project Claude Code was used in, not only the current folder. That includes `.claude/settings.local.json`, where "Yes, and don't ask again" saves the whole command, keys included.
 - Fix: after `leakkill scan <url>`, the hint suggested `leakkill verify`, which is refused for a remote repository. It now says to clone your own repository first.
 - Fix: `leakkill | head` ended in a BrokenPipeError traceback.

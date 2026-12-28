@@ -391,6 +391,14 @@ def decode_text(raw):
         return None if b"\x00" in raw[:8192] else raw.decode("latin-1")
 
 
+def relpath(path, start=os.curdir):
+    """os.path.relpath, or the full path when Windows has no relative one (other drive, or a network share)."""
+    try:
+        return os.path.relpath(path, start)
+    except ValueError:
+        return os.path.abspath(path)
+
+
 def _scan_file(f):
     try:
         st = os.stat(f)
@@ -403,7 +411,7 @@ def _scan_file(f):
     except OSError:
         return [Skipped(f, "unreadable")]
     text = decode_text(raw)
-    return scan_text(text, os.path.relpath(f)) if text is not None else []
+    return scan_text(text, relpath(f)) if text is not None else []
 
 
 def _parallel(fn, items, jobs=None):
@@ -467,7 +475,7 @@ def scan_paths(paths, jobs=None, include_ignored=False):
                 return full if full in skip_files else next((d for d in skip_dirs if full.startswith(d)), None)
             roots = {f: root_of(f) for f in files}
             IGNORED[:] = [f for f in files if roots[f]]
-            IGNORED_ROOTS[:] = sorted({os.path.relpath(roots[f]) + (os.sep if roots[f].endswith(os.sep) else "")
+            IGNORED_ROOTS[:] = sorted({relpath(roots[f]) + (os.sep if roots[f].endswith(os.sep) else "")
                                        for f in IGNORED})
             files = [f for f in files if not roots[f]]
     out = _parallel(_scan_file, files, jobs)

@@ -24,6 +24,15 @@ def test_text_in_other_encodings_is_scanned(tmp_path):
                                "plain.py"}
 
 
+def test_scanning_a_folder_on_another_drive(tmp_path, monkeypatch):
+    """Windows has no relative path from D: to C:. That used to crash the scan with a ValueError."""
+    def no_relative_path(path, start=None):
+        raise ValueError("path is on mount 'C:', start on mount 'D:'")
+    (tmp_path / "app.py").write_text(LINE)
+    monkeypatch.setattr(os.path, "relpath", no_relative_path)
+    assert [f.path for f in scanner.scan_paths([str(tmp_path)])] == [str(tmp_path / "app.py")]
+
+
 def test_decode_text_binary_and_edges():
     assert scanner.decode_text(b"\xff\xfe\x00\x00\xd8") is None or True  # never raises
     assert scanner.decode_text(b"\x00\x01\xff\xfe\x00\x80" * 50) is None  # binary with invalid UTF-8

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Fix (Windows): scanning a folder on another drive than the current one (`leakkill scan D:\code` from `C:`) crashed with a ValueError. The finding now shows the full path. The Claude Code guard had the same problem.
+- Fix (Windows): `scan --agents` paths mixed `/` and `\`; they now use one kind of slash.
+- CI: the Windows jobs ran the tests in PowerShell, which reports only the last command's result, so 7 failing tests showed as green. They now run in bash and fail the build.
+
 ## 0.8.2 (2026-11-26)
 
 - `scan --agents` now also reads Continue (`~/.continue/`), Cline and Roo Code task histories (in the VS Code, Cursor or Windsurf `globalStorage` folder), Zed conversations and settings, and Windsurf's chat database. The locations follow each tool's documented defaults and are covered by tests with fake folders, not yet checked against a real install of every tool. Cline's `checkpoints` folder (copies of your files) is skipped.

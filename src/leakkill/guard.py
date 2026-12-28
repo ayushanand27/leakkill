@@ -8,7 +8,7 @@ One detection core, with small adapters for each agent's hook format:
 """
 import json, os, re, stat, sys
 
-from .scanner import ignored, load_ignores, mask, scan_text
+from .scanner import ignored, load_ignores, mask, relpath, scan_text
 
 AGENTS = ("claude", "cursor", "copilot", "codex")
 SENSITIVE_FILE = re.compile(
@@ -110,7 +110,7 @@ def check(n):
     path = _str(ti.get("file_path")) or _str(ti.get("path")) or _str(ti.get("notebook_path"))
     if tool in READ_TOOLS and SENSITIVE_FILE.search(path):
         reasons.append(f"reading {path} would put its secrets into the model context")
-    elif tool == "Read" and n.get("content") and not ignored(os.path.relpath(path, n["cwd"]) if n["cwd"] and path else path,
+    elif tool == "Read" and n.get("content") and not ignored(relpath(path, n["cwd"]) if n["cwd"] and path else path,
                                                            load_ignores(n["cwd"] or ".")):
         reasons += [r + "; reading it sends it to the model (move it to .env, which leakkill keeps out)"
                     for r in _secrets(n["content"], os.path.basename(path) or "file")]

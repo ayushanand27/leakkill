@@ -1,7 +1,7 @@
 name: CI
 on:
   push:
-    branches: [main]
+    branches: [main, "fix/**"]
   pull_request:
 permissions:
   contents: read  # least privilege by default
@@ -31,6 +31,7 @@ jobs:
           pip install --require-hashes --only-binary :all: -r requirements/ci.txt
           pip install --no-deps --no-build-isolation -e .
       - name: Tests with coverage (fails under 88%)
+        shell: bash  # PowerShell reports only the last command, which hid failing tests on Windows
         run: |
           coverage run -m pytest -q
           coverage report

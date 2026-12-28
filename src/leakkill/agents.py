@@ -6,7 +6,7 @@ Credential stores the agents are meant to use (e.g. ~/.codex/auth.json) are skip
 """
 import functools, glob, json, os, pathlib, sqlite3, sys
 
-from .scanner import _parallel, scan_text
+from .scanner import _parallel, relpath, scan_text
 
 # (agent, path relative to home, is_dir). Dirs are scanned recursively, minus SKIP_NAMES.
 HOME_PLACES = [
@@ -136,7 +136,9 @@ def _scan_stream(lines, display):
 
 
 def _display(path, home):
-    return "~" + path[len(home):] if home and path.startswith(home + os.sep) else os.path.relpath(path)
+    if home and path.startswith(home + os.sep):
+        return "~" + os.path.normpath(path[len(home):])  # one kind of slash, also on Windows
+    return relpath(path)
 
 
 def scan_file(path, home=None):

@@ -153,3 +153,10 @@ def test_closed_pipe_is_quiet(tmp_path):
     p.stdout.close()
     assert b"Traceback" not in p.stderr.read()
     assert p.wait() == 1
+
+
+def test_other_os_errors_are_not_hidden(monkeypatch):
+    from leakkill import cli
+    monkeypatch.setattr(cli, "main", lambda: (_ for _ in ()).throw(OSError(22, "bad path")))
+    with pytest.raises(OSError, match="bad path"):
+        cli.main_cli()

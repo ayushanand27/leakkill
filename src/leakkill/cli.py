@@ -415,11 +415,23 @@ def main(argv=None):
     return run_scan_command(args)
 
 
+def _reader_gone():
+    """Did the program reading our output stop? Linux and macOS say BrokenPipeError, Windows says OSError 22."""
+    try:
+        sys.stdout.flush()
+        return False
+    except OSError:
+        return True
+
+
 def main_cli():
     try:
         code = main()
         sys.stdout.flush()
-    except BrokenPipeError:  # `leakkill | head`: the reader closed the pipe, which is not an error of ours
-        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())  # so the exit flush doesn't fail too
+    except OSError:
+        if not _reader_gone():
+            raise
+        # `leakkill | head`: not an error of ours. Point stdout at nothing, so Python's own exit flush works too.
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
         code = 1
     sys.exit(code)

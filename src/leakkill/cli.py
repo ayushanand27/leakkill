@@ -19,7 +19,7 @@ session transcripts on this machine), --exclude-tests, --json, --baseline FILE.
 scan/verify also take --report FILE, --sarif FILE and --write-baseline FILE.
 Ignore a line with `leakkill:ignore`; ignore paths with globs in .leakkillignore.
 """
-import argparse, difflib, json, os, sys
+import argparse, difflib, errno, json, os, sys
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
@@ -415,21 +415,18 @@ def main(argv=None):
     return run_scan_command(args)
 
 
-def _reader_gone():
-    """Did the program reading our output stop? Linux and macOS say BrokenPipeError, Windows says OSError 22."""
-    try:
-        sys.stdout.flush()
-        return False
-    except OSError:
-        return True
+def _reader_gone(e):
+    """Did the program reading our output stop? Linux and macOS raise BrokenPipeError. Windows raises error 22
+    (EINVAL), which a bad file name can raise too, but then the error names the file."""
+    return isinstance(e, BrokenPipeError) or (os.name == "nt" and e.errno == errno.EINVAL and e.filename is None)
 
 
 def main_cli():
     try:
         code = main()
         sys.stdout.flush()
-    except OSError:
-        if not _reader_gone():
+    except OSError as e:
+        if not _reader_gone(e):
             raise
         # `leakkill | head`: not an error of ours. Point stdout at nothing, so Python's own exit flush works too.
         os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())

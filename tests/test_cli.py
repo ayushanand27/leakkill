@@ -156,7 +156,8 @@ def test_closed_pipe_is_quiet(tmp_path):
 
 
 def test_other_os_errors_are_not_hidden(monkeypatch):
-    from leakkill import cli
-    monkeypatch.setattr(cli, "main", lambda: (_ for _ in ()).throw(OSError(22, "bad path")))
-    with pytest.raises(OSError, match="bad path"):
+    import pytest
+    monkeypatch.setattr(cli, "main", lambda: open("no-such-folder/x"))
+    with pytest.raises(FileNotFoundError):
         cli.main_cli()
+    assert not cli._reader_gone(OSError(22, "Invalid argument", "bad?name"))

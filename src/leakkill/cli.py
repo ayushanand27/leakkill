@@ -414,4 +414,10 @@ def main(argv=None):
 
 
 def main_cli():
-    sys.exit(main())
+    try:
+        code = main()
+        sys.stdout.flush()
+    except BrokenPipeError:  # `leakkill | head`: the reader closed the pipe, which is not an error of ours
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())  # so the exit flush doesn't fail too
+        code = 1
+    sys.exit(code)

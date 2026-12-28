@@ -141,3 +141,15 @@ def test_next_step_hints(tmp_path, monkeypatch, capsys):
     assert "Next: `leakkill revoke`" in capsys.readouterr().out
     cli.main(["scan", "--json"])
     assert "Next:" not in capsys.readouterr().out  # machine output stays pure JSON
+
+
+def test_closed_pipe_is_quiet(tmp_path):
+    """`leakkill | head` must not end in a traceback."""
+    import subprocess, sys
+    for i in range(3000):  # more output than a pipe holds
+        (tmp_path / f"f{i:04}.py").write_text("t = 'ghp_%s%04d'\n" % ("a1B2c3D4e5F6g7H8" * 2, i))
+    p = subprocess.Popen([sys.executable, "-m", "leakkill", "scan", str(tmp_path)], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    p.stdout.readline()
+    p.stdout.close()
+    assert b"Traceback" not in p.stderr.read()
+    assert p.wait() == 1

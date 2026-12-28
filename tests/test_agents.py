@@ -145,3 +145,17 @@ def test_more_agents_continue_cline_roo_zed_windsurf(tmp_path):
                  ".config/Windsurf/User/globalStorage/state.vscdb#ItemTable"):
         assert os.path.join("~", *want.split("/")) in paths, want
     assert not any("checkpoints" in p for p in paths)
+
+
+def test_settings_of_every_claude_code_project_are_scanned(tmp_path):
+    home, app, elsewhere = tmp_path / "home", tmp_path / "app", tmp_path / "elsewhere"
+    for d in (home, app / ".claude", elsewhere):
+        d.mkdir(parents=True)
+    rule = f"Bash(GITHUB_TOKEN={GH} gh pr list)"  # what "Yes, and don't ask again" writes
+    (app / ".claude" / "settings.local.json").write_text(json.dumps({"permissions": {"allow": [rule]}}))
+    (home / ".claude.json").write_text(json.dumps({"projects": {str(app): {}, str(tmp_path / "deleted"): {}, "rel": {}}}))
+    fs = agents.scan_agents(str(home), str(elsewhere), env={}, quiet=True)
+    assert [(os.path.basename(f.path), f.kind) for f in fs] == [("settings.local.json", "GitHub token")]
+    for broken in ("not json", "[]", '{"projects": []}'):
+        (home / ".claude.json").write_text(broken)
+        assert agents.scan_agents(str(home), str(elsewhere), env={}, quiet=True) == []

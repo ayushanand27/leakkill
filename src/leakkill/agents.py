@@ -54,6 +54,17 @@ def _editor_roots(home, env):
     return roots
 
 
+def _claude_projects(home):
+    """Folders Claude Code has been used in (it lists them in ~/.claude.json). Each can hold a settings.local.json,
+    where "Yes, and don't ask again" saves the whole command, with any key typed in it."""
+    try:
+        with open(os.path.join(home, ".claude.json"), encoding="utf-8") as f:
+            projects = json.load(f).get("projects")
+        return [p for p in projects if os.path.isabs(p) and os.path.isdir(p)] if isinstance(projects, dict) else []
+    except (OSError, ValueError, AttributeError):
+        return []
+
+
 def places(home=None, cwd=None, env=None):
     """[(agent, path)] that exist on this machine."""
     home = home or os.path.expanduser("~")
@@ -66,6 +77,7 @@ def places(home=None, cwd=None, env=None):
     out += [(a, os.path.join(root, "globalStorage", ext)) for root in _editor_roots(home, env)
             for a, ext in EXTENSION_DIRS.items()]
     out += [("this project", os.path.join(cwd, p)) for p in PROJECT_PLACES]
+    out += [("Claude Code projects", os.path.join(d, p)) for d in _claude_projects(home) for p in PROJECT_PLACES]
     seen, found = set(), []
     for agent, p in out:
         real = os.path.realpath(p)

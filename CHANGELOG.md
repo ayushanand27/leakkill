@@ -4,6 +4,8 @@
 
 - New: `leakkill scrub` removes secrets from the chat histories AI coding agents keep on this machine. It shows the files first and rewrites them only with `--yes`. Every rewritten file is scanned again and checked for valid JSON before it replaces the old one. Config files, editor databases and sessions still being written are left alone and listed.
 - An empty result now says what was checked: "Clean: no secrets in 63 files", or "Nothing to check" when the folder has no files or no AI agent has stored any.
+- `scan --agents` now also reads the settings of every project Claude Code was used in, not only the current folder. That includes `.claude/settings.local.json`, where "Yes, and don't ask again" saves the whole command, keys included.
+- Fix: `leakkill | head` ended in a BrokenPipeError traceback.
 - `scan --agents` no longer suggests adding a `leakkill:ignore` comment to a chat history; it points to `verify` and `scrub`.
 - README: new first screen, a 20-second demo, and a comparison with other tools that look in agent chats.
 - Fix (Windows): scanning a folder on another drive than the current one (`leakkill scan D:\code` from `C:`) crashed with a ValueError. The finding now shows the full path. The Claude Code guard had the same problem.

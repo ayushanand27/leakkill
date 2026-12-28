@@ -367,6 +367,9 @@ IGNORED = []  # git-ignored files the last scan_paths() left out (they can't be 
 IGNORED_ROOTS = []  # ...and the ignored folders/files they belong to, for a short message
 
 
+SCANNED = 0  # how many files the last scan_paths() looked at, so "Clean" can say so
+
+
 def decode_text(raw):
     """Bytes -> text for UTF-8 (tried first: the common case), UTF-16 (Windows PowerShell `echo >` writes it) and
     single-byte text such as Latin-1. Returns None for binary data."""
@@ -480,6 +483,8 @@ def scan_paths(paths, jobs=None, include_ignored=False):
             files = [f for f in files if not roots[f]]
     out = _parallel(_scan_file, files, jobs)
     SKIPPED[:] = [r for r in out if isinstance(r, Skipped)]
+    global SCANNED
+    SCANNED = len(files) - len(SKIPPED)
     return [r for r in out if not isinstance(r, Skipped)]
 
 

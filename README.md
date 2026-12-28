@@ -2,36 +2,47 @@
 
 [![PyPI](https://img.shields.io/pypi/v/leakkill)](https://pypi.org/project/leakkill/) [![CI](https://github.com/ayushanand27/leakkill/actions/workflows/ci.yml/badge.svg)](https://github.com/ayushanand27/leakkill/actions/workflows/ci.yml) [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/ayushanand27/leakkill/badge)](https://scorecard.dev/viewer/?uri=github.com/ayushanand27/leakkill) [![OpenSSF Best Practices](https://www.bestpractices.dev/projects/15151/badge)](https://www.bestpractices.dev/projects/15151)
 
-**Your AI coding agent has probably saved your API keys in plain text. Find them with one command, then check which are still live and revoke them. Free, local, zero dependencies.**
+**Claude Code, Cursor, Copilot and Codex keep your chats in plain text on your disk, API keys included. leakkill finds those keys, checks which still work, revokes them, and cleans them out of the old chats.**
 
 ```sh
-uvx leakkill scan --agents     # nothing to install: what Claude Code, Cursor, Copilot, Codex and Gemini CLI kept on this machine
-uvx leakkill scan              # ...and the secrets in this folder (git-ignored files such as .env are skipped: add --include-ignored)
+uvx leakkill scan --agents
 ```
 
-A key you paste into a chat, or a `.env` the agent reads, stays on disk in its session history. leakkill finds
-those, and the ones in your code and git history. `leakkill verify` and `leakkill revoke` then answer what comes next: is this key still working, whose
-account is it, how do I revoke it right now, and how do I clean it out of git history? It can also
-[stop agents reading or writing secrets](#ai-coding-agent-guard) in the first place. Everything runs on your
-machine; nothing is uploaded.
+Nothing to install, nothing uploaded. Free, Python 3.9+, zero dependencies.
+
+![leakkill finds four keys in old Claude Code and Codex chats, removes them, and scans again: clean](https://raw.githubusercontent.com/ayushanand27/leakkill/main/docs/demo.gif)
+
+*A real run with made-up keys in a throwaway home folder.*
+
+A key you paste into a chat, or a `.env` the agent reads, stays in the agent's session history. Four steps get rid of it:
+
+| | Command | What happens |
+|---|---|---|
+| **1. Find** | `leakkill scan --agents` | Reads the chats and configs of Claude Code, Codex, Cursor, Copilot, Gemini CLI, Windsurf, Cline, Roo Code, Continue and Zed. Never touches the network. |
+| **2. Check** | `leakkill verify --agents` | Asks the service that issued each key: does it still work, and whose is it? 33 services. |
+| **3. Kill** | `leakkill revoke --agents` | Lists what it can revoke; `--yes` does it. For services with no way to revoke by command, you get the exact page. |
+| **4. Clean** | `leakkill scrub` | Lists the chat files that hold keys; `--yes` replaces each key with a `[REDACTED]` marker. |
+
+It does the same for the [code in a folder](#commands) (`leakkill scan`), your whole git history (`--history`), and
+can [stop agents reading or writing secrets](#ai-coding-agent-guard) in the first place.
+
+### Steps 2 and 3 on a real GitHub token
 
 ![A real terminal: leakkill finds a live GitHub token, revokes it, and confirms it is dead](https://raw.githubusercontent.com/ayushanand27/leakkill/main/docs/demo.png)
 
-*A real run on a throwaway GitHub token: found **LIVE**, **REVOKED**, then **DEAD**.*
+*A real run on a throwaway token: found **LIVE**, **REVOKED**, then **DEAD**.*
 
-```console
-$ leakkill verify
-#1   LIVE         GitHub token           ghp_************     config.py:3
-      octocat  scopes: repo, workflow
-#2   DEAD         AWS access key         AKIA************     deploy/old.sh:12
-      key id is unknown or deactivated
-#3   UNVERIFIABLE Credentials in URL     postgres://app:****@db.prod.internal  .env.backup:1
+### Other tools that look in agent chats
 
-3 unique secret(s), 1 LIVE.
+| | Finds keys in agent chats | Checks if they work | Revokes them | Cleans the chats |
+|---|---|---|---|---|
+| **leakkill** | ✅ | ✅ | ✅ 6 services | ✅ text histories; not Cursor/VS Code databases |
+| [keysweep](https://github.com/nordost8/ai-agent-secret-leak-scanner) | ✅ | ✅ | ❌ | ✅ databases too |
+| [AgentLeaks](https://github.com/Arthur031221/AgentLeaks) | ✅ | ✅ | ❌ | ✅ |
+| [agentleaks](https://github.com/Thomas-l-1/agentleaks), [unleak](https://github.com/julescules/unleak), [amagi-chatleak](https://github.com/amagilabs/amagi-chatleak) | ✅ | ❌ | ❌ | ✅ |
+| [Kingfisher](https://github.com/mongodb/kingfisher) | only if you point it at the folder | ✅ | ✅ 55 rules | ❌ |
 
-$ leakkill revoke --only 1 --yes
-  #1 GitHub token: REVOKED (HTTP 202)
-```
+From each project's README, December 2026 (AgentLeaks: October). Something wrong or out of date? Please open an issue.
 
 ## Install
 
@@ -39,10 +50,8 @@ $ leakkill revoke --only 1 --yes
 pip install leakkill
 ```
 
-Try it without installing: `uvx leakkill scan` or `pipx run leakkill scan` (scans the current folder).
-
-Python 3.9+, no dependencies. Latest development version:
-`pip install git+https://github.com/ayushanand27/leakkill`
+Or run it without installing: `uvx leakkill scan` or `pipx run leakkill scan` (scans the current folder).
+Latest development version: `pip install git+https://github.com/ayushanand27/leakkill`
 
 Or with Docker, no Python needed:
 
@@ -60,6 +69,7 @@ docker run --rm -v "$PWD:/scan" ghcr.io/ayushanand27/leakkill --history  # every
 | `leakkill scan <github-url>` | Check a repository **before you trust it**: clones read-only to a temp folder, scans, deletes it (`--history` for every commit). Only scans; `verify`/`revoke` are refused, because they would test keys that belong to someone else. | Only the clone |
 | `leakkill verify` | Also check each secret against the provider that issued it: live or dead, which account, which scopes | Read-only "who am I" calls |
 | `leakkill revoke` | Show what can be revoked. With `--yes`, revoke the live ones (`--only 1,3` to pick) | Only with `--yes` |
+| `leakkill scrub` | Remove secrets from AI agents' chat histories on this machine. Shows the files first; `--yes` rewrites them (`--only 1,3` to pick) | Never |
 | `leakkill report` | Write `leakkill-report.md`: every leak, its status and owner, and the cleanup steps in order | Same as `verify` (`--no-verify` to skip) |
 | `leakkill install-hook` | Git pre-commit hook that blocks commits containing secrets | Never |
 | `leakkill install-agent-hooks` | Stop AI coding agents (Claude Code, Cursor, GitHub Copilot, OpenAI Codex) reading `.env` and keys, sending secrets in prompts, or writing secrets into code | Never |
@@ -88,10 +98,10 @@ below), `--exclude-tests` and `--json`.
 |---|---|---|---|---|---|---|
 | License / price | MIT, free | Apache 2.0, free | MIT, free | MIT, free | AGPL, free | free for individuals, paid for teams |
 | Runs fully local | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ SaaS |
-| Install | `pip` (zero dependencies) or Docker | Rust binary | Go binary | Go binary | Go binary | CLI + account |
-| Detection rules | 246 | ~485 | 463 | 150+ | 800+ | 550+ |
+| Install | `pip` (zero dependencies) or Docker | Rust binary, `pip`, Docker | Go binary | Go binary | Go binary | CLI + account |
+| Detection rules | 246 | 603 | 463 | 150+ | 800+ | 550+ |
 | Checks if a key is live | ✅ 33 services | ✅ hundreds | ✅ | ❌ | ✅ 700+ | ✅ |
-| Revokes from the CLI | ✅ 6 providers | ✅ some providers | ❌ | ❌ | ❌ (Enterprise) | partial |
+| Revokes from the CLI | ✅ 6 providers | ✅ 55 rules | ❌ | ❌ | ❌ (Enterprise) | partial |
 | Remediation report with ordered steps + history purge | ✅ | HTML report, blast-radius map | ❌ | ❌ | ❌ | ✅ |
 | Guards AI coding agents | ✅ Claude Code, Cursor, Copilot, Codex | ❌ | ❌ | ❌ | ❌ | ✅ (hooks, paid platform) |
 | Scans Slack / Jira / S3 / Docker | ❌ | ✅ | ❌ | ❌ | ✅ | ✅ |
@@ -102,7 +112,7 @@ fewest false alarms and the broadest platform coverage with validation and revoc
 most providers. leakkill's niche is a dependency-free `pip install` that goes from finding to revoked key to
 cleanup plan, guards AI coding agents, and is the best of these at passwords embedded in URLs and Basic auth headers.
 
-Figures from each project's documentation, October 2026. Use what fits: running two scanners is common.
+Figures from each project's documentation, October 2026 (Kingfisher: December 2026). Use what fits: running two scanners is common.
 
 ### Detection rules
 
@@ -167,7 +177,7 @@ leakkill somewhat; false alarms on four clean repositories (requests, flask, dja
 
 ### How it's tested
 
-- 195 tests on Linux, macOS and Windows with Python 3.9 and 3.13; CI fails below 88% branch coverage (currently 94%).
+- 210 tests on Linux, macOS and Windows with Python 3.9 and 3.13; CI fails below 88% branch coverage (currently 94%).
 - Property-based fuzz tests: the scanner never crashes on random input, never prints a raw secret, finds a
   planted token in any surrounding text, and gives the same answer scanning a whole file or line by line.
   (Fuzzing found two real bugs before release: a guard crash and a slow-input case, both fixed.)
@@ -234,6 +244,7 @@ Pair it with OS-level permissions for hard guarantees.
 ```sh
 leakkill scan --agents      # what's there
 leakkill verify --agents    # ...and which of those keys still work
+leakkill scrub              # then: which chat files would be cleaned (--yes to do it)
 ```
 
 AI coding agents keep plain-text session transcripts and prompt histories, and MCP server configs often hold
@@ -247,6 +258,17 @@ model provider. `--agents` scans, on your machine only:
 Transcripts are decoded, so a key behind JSON escapes is still found and reported at its line. The agents' own
 login files (`~/.codex/auth.json`, `~/.claude/.credentials.json`, Gemini's OAuth file) are skipped, since that is
 where their tokens belong. Cursor and VS Code keep chats in SQLite databases (`state.vscdb`); they are opened read-only, so a running editor is never disturbed.
+
+`leakkill scrub --yes` replaces each key in the text histories with `[REDACTED by leakkill: <type>]`:
+
+- Revoke first. Once a key is scrubbed, leakkill can't find it to revoke it.
+- No backup is kept, because a backup would keep the key. The new file is written next to the old one, scanned
+  again, and swapped in only if the keys are gone and the JSON is still valid. Otherwise nothing changes.
+- A file changed in the last 2 minutes is skipped, since an agent may still be writing to it.
+- Left alone and listed for you: config files (they may need the key to work), Cursor and VS Code chat databases
+  (delete that chat in the editor), and Claude Code's copies of your own files (`file-history`).
+- Tested on made-up histories, not yet with every agent. If the agent's hidden, signed reasoning quoted a key,
+  that one session may refuse to resume afterwards.
 
 ## Use in CI (GitHub Action)
 
@@ -319,7 +341,7 @@ baseline doesn't make it safe: revoke real keys first.
 # .pre-commit-config.yaml
 repos:
   - repo: https://github.com/ayushanand27/leakkill
-    rev: v0.8.2
+    rev: v0.9.0
     hooks:
       - id: leakkill
 ```

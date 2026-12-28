@@ -3,6 +3,7 @@
   leakkill [scan] [PATH ...]         find secrets (offline; exit 1 if any)
   leakkill verify [PATH ...]         ...and check which are live and whose they are (exit 1 if any live)
   leakkill revoke [PATH ...]         plan revocation of live secrets; add --yes to do it
+  leakkill scrub                     remove secrets from AI agents' chat histories on this machine; --yes to do it
   leakkill report [PATH ...]         write an incident report with step-by-step cleanup
   leakkill init                      set this project up in one step: git hook, AI agent guards, CI workflow
   leakkill scan <github-url>         scan a repository before you trust it (clones to a temp folder, then deletes it)
@@ -22,10 +23,10 @@ import argparse, difflib, json, os, sys
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
-from . import __version__, agents, baseline, guard as guard_mod, onboard, providers, remote, report, sarif, scanner
+from . import __version__, agents, baseline, guard as guard_mod, onboard, providers, remote, report, sarif, scanner, scrub
 
 LEGACY = {"--guard": "guard", "--install-hook": "install-hook", "--install-claude-hook": "install-claude-hook"}
-COMMANDS = {"scan", "verify", "revoke", "report", "guard", "install-hook", "install-claude-hook", "install-agent-hooks", "init"}
+COMMANDS = {"scan", "verify", "revoke", "scrub", "report", "guard", "install-hook", "install-claude-hook", "install-agent-hooks", "init"}
 
 
 @dataclass
@@ -114,9 +115,23 @@ def print_items(items):
         print(f"#{it.n:<3} {status}{it.kind:<22} {it.findings[0].masked:<20} {locs}" + (f"\n      {extra}" if extra else ""))
 
 
-def summary(items):
-    if not items:
+def clean_message(args):
+    """Say what was looked at: "Clean." about zero files would be a false promise."""
+    if args.agents:
+        return ("Clean: no secrets in those files." if agents.FOUND else
+                "Nothing to check: no AI coding agent has stored files for this user on this machine.")
+    if args.history or args.staged:
         return "Clean."
+    n = scanner.SCANNED
+    where = " ".join(args.paths or ["this folder"])
+    if not n:
+        return f"Nothing to check: no files to scan in {where}."
+    return f"Clean: no secrets in {n} file{'s' if n != 1 else ''}."
+
+
+def summary(items, args):
+    if not items:
+        return clean_message(args)
     s = f"\n{len(items)} unique secret(s)"
     if items[0].result:
         live = sum(1 for i in items if i.result.status == providers.LIVE)
@@ -130,12 +145,16 @@ def next_step(items, args, verified):
         return ""
     flags = "".join(f" --{f}" for f in ("agents", "history", "staged") if getattr(args, f, False))
     if not verified:
-        return (f"Next: `leakkill verify{flags}` checks which still work and whose they are. "
-                "False alarm? Add `leakkill:ignore` to that line.")
+        return f"Next: `leakkill verify{flags}` checks which still work and whose they are. " + (
+            "`leakkill scrub` removes them from the chat histories." if args.agents else
+            "False alarm? Add `leakkill:ignore` to that line.")
     live = sum(1 for i in items if i.result and i.result.status == providers.LIVE)
     if live:
         return (f"Next: `leakkill revoke{flags}` shows how to kill the {live} live key(s) (add --yes to do it); "
-                f"`leakkill report{flags}` writes the cleanup steps.")
+                + ("then `leakkill scrub` removes them from the chat histories." if args.agents else
+                   f"`leakkill report{flags}` writes the cleanup steps."))
+    if args.agents:
+        return "None are confirmed live. `leakkill scrub` removes them from the chat histories."
     return f"None are live, but still remove them from the code: `leakkill report{flags}` lists the steps."
 
 
@@ -156,7 +175,7 @@ def cmd_scan(args, verify=False):
         print(as_json(items))
     else:
         print_items(items)
-        print(summary(items))
+        print(summary(items, args))
         hint = next_step(items, args, verify)
         if hint:
             print(hint)
@@ -209,6 +228,47 @@ def cmd_revoke(args):
     return 1 if failed or manual else 0
 
 
+def cmd_scrub(args):
+    items = collect(args)
+    if args.only:
+        only = {int(x) for x in args.only.split(",")}
+        items = [i for i in items if i.n in only]
+    if not items:
+        print(clean_message(args) if not args.only else "Nothing to scrub.")
+        return 0
+    print_items(items)
+    clean, leave = scrub.plan(items)
+    ids = lambda its: " ".join(f"#{i.n}" for i in its)
+    home = os.path.expanduser("~")
+    show = lambda path: agents._display(path, home)
+    done = 0
+    if clean and not args.yes:
+        print(f"\nWould remove them from {len(clean)} chat history file(s):")
+        for path, its in clean.items():
+            print(f"  {show(path)}  {ids(its)}")
+    elif clean:
+        print()
+        for path, its in clean.items():
+            why = scrub.scrub_file(path, [(i.kind, i.secret) for i in its])
+            if why:
+                leave[show(path)] = (why, its)
+            else:
+                done += 1
+                print(f"  CLEANED {show(path)}  {ids(its)}")
+    if leave:
+        print("\nLeft alone, needs you:")
+        for path, (why, its) in leave.items():
+            print(f"  {path}  {ids(its)}\n      {why}")
+    if not args.yes:
+        if clean:
+            print("\nDry run. Kill live keys first (`leakkill revoke --agents`): once a key is scrubbed, leakkill can't "
+                  "find it to revoke it.\nThen `leakkill scrub --yes`. It keeps no backup, because a backup would keep the key.")
+        return 1
+    if done:
+        print("\nThe model provider has already seen these keys, so rotate every one that still works.")
+    return 1 if leave else 0
+
+
 def cmd_report(args):
     items = collect(args)
     if items and not args.no_verify:
@@ -252,6 +312,11 @@ def parser():
     r = sub.add_parser("revoke", parents=[common], help="revoke live secrets (dry run unless --yes)")
     r.add_argument("--only", help="comma-separated ids from `leakkill verify`, e.g. 1,3")
     r.add_argument("--yes", action="store_true", help="actually revoke")
+    sc = sub.add_parser("scrub", help="remove secrets from AI agents' chat histories (dry run unless --yes)")
+    sc.add_argument("--only", help="comma-separated ids from `leakkill scan --agents`, e.g. 1,3")
+    sc.add_argument("--yes", action="store_true", help="actually rewrite the files")
+    sc.add_argument("--agents", action="store_true", default=True, help=argparse.SUPPRESS)  # always on; typing it is fine
+    sc.set_defaults(paths=[], staged=False, history=False, exclude_tests=False, baseline=None)
     rp = sub.add_parser("report", parents=[common], help="write a Markdown incident report")
     rp.add_argument("-o", "--output", default="leakkill-report.md")
     rp.add_argument("--no-verify", action="store_true", help="don't contact providers")
@@ -284,6 +349,8 @@ def run_scan_command(args):
         return cmd_revoke(args)
     if args.cmd == "report":
         return cmd_report(args)
+    if args.cmd == "scrub":
+        return cmd_scrub(args)
     return cmd_scan(args, verify=args.cmd == "verify")
 
 

@@ -1,7 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.9.0 (unreleased)
 
+- New: `leakkill scrub` removes secrets from the chat histories AI coding agents keep on this machine. It shows the files first and rewrites them only with `--yes`. Every rewritten file is scanned again and checked for valid JSON before it replaces the old one. Config files, editor databases and sessions still being written are left alone and listed.
+- An empty result now says what was checked: "Clean: no secrets in 63 files", or "Nothing to check" when the folder has no files or no AI agent has stored any.
+- `scan --agents` no longer suggests adding a `leakkill:ignore` comment to a chat history; it points to `verify` and `scrub`.
+- README: new first screen, a 20-second demo, and a comparison with other tools that look in agent chats.
 - Fix (Windows): scanning a folder on another drive than the current one (`leakkill scan D:\code` from `C:`) crashed with a ValueError. The finding now shows the full path. The Claude Code guard had the same problem.
 - Fix (Windows): `scan --agents` paths mixed `/` and `\`; they now use one kind of slash.
 - CI: the Windows jobs ran the tests in PowerShell, which reports only the last command's result, so 7 failing tests showed as green. They now run in bash and fail the build.
@@ -9,6 +13,7 @@
 ## 0.8.2 (2026-11-26)
 
 - `scan --agents` now also reads Continue (`~/.continue/`), Cline and Roo Code task histories (in the VS Code, Cursor or Windsurf `globalStorage` folder), Zed conversations and settings, and Windsurf's chat database. The locations follow each tool's documented defaults and are covered by tests with fake folders, not yet checked against a real install of every tool. Cline's `checkpoints` folder (copies of your files) is skipped.
+
 ## 0.8.1 (2026-11-25)
 
 - `verify` can now check Mailgun private API keys (`key-...`) with a read-only domains call. It tries the US and EU hosts and reports DEAD only if both answer 401. Now 33 services.

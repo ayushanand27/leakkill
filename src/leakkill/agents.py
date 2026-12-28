@@ -203,18 +203,21 @@ def scan_db(path, home=None):
     return found
 
 
+FOUND = []  # agents whose files the last scan_agents() found; empty means nothing was scanned
+
+
 def scan_agents(home=None, cwd=None, env=None, quiet=False):
     """Scan every agent location found; return Findings with ~-relative paths."""
     home = home or os.path.expanduser("~")
     where = places(home, cwd, env)
     dbs = editor_dbs(home, env)
+    FOUND[:] = list(dict.fromkeys(a for a, _ in where + dbs))
     if not quiet:
-        names = ", ".join(dict.fromkeys(a for a, _ in where + dbs)) or "none found"
+        names = ", ".join(FOUND) or "none found"
         print(f"Scanning AI agent files: {names}", file=sys.stderr)
     files = list(dict.fromkeys(f for _, p in where for f in _files(p)))
     return _parallel(functools.partial(scan_file, home=home), files) + [f for _, db in dbs for f in scan_db(db, home)]
 
 
-ADVICE = ("Secrets in agent transcripts and histories were sent to the model provider and sit on disk in plain "
-          "text: rotate them (`leakkill verify --agents` shows which still work), then delete those session "
-          "files. In MCP configs, replace the value with an environment variable reference.")
+ADVICE = ("The model provider has already seen these keys, so rotate them, even after a scrub. "
+          "In MCP configs, put an environment variable instead of the key.")

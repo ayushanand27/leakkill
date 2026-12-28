@@ -31,6 +31,7 @@ Without Python: `docker run --rm -v "$PWD:/scan" ghcr.io/ayushanand27/leakkill [
 | `leakkill scan <url>` | Clone `https://…`, `ssh://…`, `git@host:path` or `github.com/owner/repo` into a temp folder, scan it, delete it. The repo's own `.leakkillignore` and `leakkill:ignore` comments are not honored, and `verify`/`revoke`/`--agents`/`--staged` are refused. | the clone only |
 | `leakkill verify [PATH ...]` | Scan, then ask each secret's issuer whether it is live and whose it is (read-only identity calls). | yes, only to the issuer |
 | `leakkill revoke [PATH ...] [--only 1,3] [--yes]` | Verify, then list what can be revoked. Revokes only live keys, and only with `--yes`. | only with `--yes` |
+| `leakkill scrub [--only 1,3] [--yes]` | List the AI agent chat files that hold secrets; with `--yes`, replace each secret with a marker. No backup. Leaves configs, editor databases and files changed in the last 2 minutes alone and lists them. | never |
 | `leakkill report [PATH ...] [-o FILE] [--no-verify] [--replacements FILE]` | Write a Markdown incident report (default `leakkill-report.md`). `--replacements` writes a `git filter-repo --replace-text` file (owner-only, never overwrites). | like `verify` |
 | `leakkill install-hook` | Git pre-commit hook that blocks commits containing secrets. | never |
 | `leakkill install-agent-hooks [claude] [cursor] [copilot] [codex] [--global]` | Install the AI agent guard (all four by default; `--global` = your user account). | never |
@@ -58,15 +59,15 @@ Also on `scan` and `verify`: `--report FILE`, `--sarif FILE`, `--write-baseline 
 
 Text files in UTF-8, UTF-16 (what Windows PowerShell writes) and single-byte encodings such as Latin-1. Binary
 files, pipes and sockets are skipped, as are files over 2 MB. Anything it could not read or that was too large is
-reported on stderr, so "Clean." never hides a file leakkill did not look at.
+reported on stderr, so "Clean" never hides a file leakkill did not look at.
 
 ## Exit codes
 
-| Code | `scan` | `verify` | `revoke` | `report` |
-|---|---|---|---|---|
-| 0 | no secrets | no live secrets | nothing left to do | no secrets |
-| 1 | secrets found | a live secret found | live secrets remain (dry run, failure, or manual steps) | secrets found |
-| 2 | bad arguments or a path that doesn't exist | same | same | same, or `--replacements` file already exists |
+| Code | `scan` | `verify` | `revoke` | `scrub` | `report` |
+|---|---|---|---|---|---|
+| 0 | no secrets | no live secrets | nothing left to do | nothing left to clean | no secrets |
+| 1 | secrets found | a live secret found | live secrets remain (dry run, failure, or manual steps) | secrets remain (dry run, or files left alone) | secrets found |
+| 2 | bad arguments or a path that doesn't exist | same | same | same | same, or `--replacements` file already exists |
 
 The guard exits 0 to allow and 2 to block (the convention all supported agents use).
 

@@ -75,6 +75,7 @@ def test_remote_scan_ignores_the_repos_own_hiding_and_cleans_up(fake_remote, cap
     assert cli.main(["scan", "https://example.com/o/r"]) == 1  # new.py: its leakkill:ignore and .leakkillignore are not honored
     out = capsys.readouterr().out
     assert "new.py:1" in out and GH not in out
+    assert "Clone it" in out and "Next:" not in out  # `verify` is refused for a URL, so don't suggest it
     assert scanner.INLINE_IGNORE is True and os.getcwd() == str(fake_remote)  # state restored
     assert os.listdir(scratch) == []  # the clone is gone
 

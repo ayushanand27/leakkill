@@ -144,6 +144,8 @@ def next_step(items, args, verified):
     if not items:
         return ""
     flags = "".join(f" --{f}" for f in ("agents", "history", "staged") if getattr(args, f, False))
+    if getattr(args, "untrusted", False):  # a remote repository: verify and revoke are refused there
+        return f"Your repository? Clone it and run `leakkill verify{flags}` in the copy to see which still work."
     if not verified:
         return f"Next: `leakkill verify{flags}` checks which still work and whose they are. " + (
             "`leakkill scrub` removes them from the chat histories." if args.agents else

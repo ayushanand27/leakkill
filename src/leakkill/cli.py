@@ -251,7 +251,7 @@ def cmd_scrub(args):
     elif clean:
         print()
         for path, its in clean.items():
-            why = scrub.scrub_file(path, [(i.kind, i.secret) for i in its])
+            why = scrub.scrub_file(path, [(i.kind, i.secret) for i in its], backup=args.backup)
             if why:
                 leave[show(path)] = (why, its)
             else:
@@ -264,7 +264,8 @@ def cmd_scrub(args):
     if not args.yes:
         if clean:
             print("\nDry run. Kill live keys first (`leakkill revoke --agents`): once a key is scrubbed, leakkill can't "
-                  "find it to revoke it.\nThen `leakkill scrub --yes`. It keeps no backup, because a backup would keep the key.")
+                  "find it to revoke it.\nThen `leakkill scrub --yes`. This can't be undone. To keep the old files, add "
+                  "`--backup FOLDER`; that folder still holds the keys, so delete it when the chats look right.")
         return 1
     if done:
         print("\nThe model provider has already seen these keys, so rotate every one that still works.")
@@ -317,6 +318,7 @@ def parser():
     sc = sub.add_parser("scrub", help="remove secrets from AI agents' chat histories (dry run unless --yes)")
     sc.add_argument("--only", help="comma-separated ids from `leakkill scan --agents`, e.g. 1,3")
     sc.add_argument("--yes", action="store_true", help="actually rewrite the files")
+    sc.add_argument("--backup", metavar="FOLDER", help="first copy each file there (the copies still hold the keys)")
     sc.add_argument("--agents", action="store_true", default=True, help=argparse.SUPPRESS)  # always on; typing it is fine
     sc.set_defaults(paths=[], staged=False, history=False, exclude_tests=False, baseline=None)
     rp = sub.add_parser("report", parents=[common], help="write a Markdown incident report")

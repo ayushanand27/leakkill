@@ -1,8 +1,8 @@
 # Changelog
 
-## 0.9.0 (unreleased)
+## 0.9.0 (2026-12-28)
 
-- New: `leakkill scrub` removes secrets from the chat histories AI coding agents keep on this machine. It shows the files first and rewrites them only with `--yes`. Every rewritten file is scanned again and checked for valid JSON before it replaces the old one. Config files, editor databases and sessions still being written are left alone and listed.
+- New: `leakkill scrub` removes secrets from the chat histories AI coding agents keep on this machine. It shows the files first and rewrites them only with `--yes`. Every rewritten file is scanned again and compared with the old one message by message before it replaces it. Config files, editor databases and chats an agent has open are left alone and listed. `--backup FOLDER` keeps the old files.
 - An empty result now says what was checked: "Clean: no secrets in 63 files", or "Nothing to check" when the folder has no files or no AI agent has stored any.
 - `scan --agents` now also reads the settings of every project Claude Code was used in, not only the current folder. That includes `.claude/settings.local.json`, where "Yes, and don't ask again" saves the whole command, keys included.
 - Fix: after `leakkill scan <url>`, the hint suggested `leakkill verify`, which is refused for a remote repository. It now says to clone your own repository first.

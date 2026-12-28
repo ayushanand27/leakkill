@@ -177,7 +177,7 @@ leakkill somewhat; false alarms on four clean repositories (requests, flask, dja
 
 ### How it's tested
 
-- 213 tests on Linux, macOS and Windows with Python 3.9 and 3.13; CI fails below 88% branch coverage (currently 94%).
+- 226 tests on Linux, macOS and Windows with Python 3.9 and 3.13; CI fails below 88% branch coverage (currently 94%).
 - Property-based fuzz tests: the scanner never crashes on random input, never prints a raw secret, finds a
   planted token in any surrounding text, and gives the same answer scanning a whole file or line by line.
   (Fuzzing found two real bugs before release: a guard crash and a slow-input case, both fixed.)
@@ -262,11 +262,14 @@ where their tokens belong. Cursor and VS Code keep chats in SQLite databases (`s
 `leakkill scrub --yes` replaces each key in the text histories with `[REDACTED by leakkill: <type>]`:
 
 - Revoke first. Once a key is scrubbed, leakkill can't find it to revoke it.
-- No backup is kept, because a backup would keep the key. The new file is written next to the old one, scanned
-  again, and swapped in only if the keys are gone and the JSON is still valid. Otherwise nothing changes.
-- A file changed in the last 2 minutes is skipped, since an agent may still be writing to it.
+- It can't be undone, so look at the list it prints without `--yes` first. `--backup FOLDER` copies the old files
+  there before anything changes. Those copies still hold the keys: delete them when the chats look right.
+- Only the key goes. The new file is written next to the old one, scanned again, and compared with it message by
+  message: same messages, same ids, same text around the key. If anything else differs, the old file stays.
+- A chat that an agent has open, or that changed in the last 2 minutes, is skipped, so a running session loses nothing.
 - Left alone and listed for you: config files (they may need the key to work), Cursor and VS Code chat databases
   (delete that chat in the editor), and Claude Code's copies of your own files (`file-history`).
+- A false alarm is removed like a real key. Use `--only 1,3` to pick what goes.
 - Tested on made-up histories, not yet with every agent. If the agent's hidden, signed reasoning quoted a key,
   that one session may refuse to resume afterwards.
 
